@@ -1,0 +1,3 @@
+openai>=3.76,<4
+fastapi>=0.168
+uvicorn>=0.58

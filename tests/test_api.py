@@ -1,0 +1,90 @@
+from fastapi.testclient import TestClient
+
+from app.config import ROOT, Settings
+from app.llm import MockChat, ModelReply
+from app.main import create_app
+
+
+class FlakyModel:
+    model = "flaky"
+
+    def __init__(self):
+        self.fail = False
+
+    def reply(self, instructions, input_items):
+        if self.fail:
+            return ModelReply(None, "timeout")
+        return ModelReply(f"echo: {input_items[-1]['content']}")
+
+
+def client(model=None, **overrides):
+    settings = Settings(mode="mock", prompt_dir=ROOT / "prompts", **overrides)
+    return TestClient(create_app(settings, model=model or MockChat()))
+
+
+SID = "a1b2c3d4e5f6"
+
+
+def test_chat_round_trip():
+    c = client(FlakyModel())
+    r = c.post("/api/chat", json={"session_id": SID, "message": "Hello"})
+    assert r.status_code == 200
+    assert r.json() == {"reply": "echo: Hello", "fallback": False}
+
+
+def test_fallback_is_200_with_flag():
+    model = FlakyModel()
+    model.fail = True
+    r = client(model).post("/api/chat", json={"session_id": SID, "message": "Hello"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["fallback"] is True and "try again" in body["reply"]
+
+
+def test_empty_message_is_400():
+    r = client().post("/api/chat", json={"session_id": SID, "message": "   "})
+    assert r.status_code == 400 and r.json()["detail"] == "Please type a message."
+
+
+def test_bad_session_id_is_422():
+    r = client().post("/api/chat", json={"session_id": "../etc", "message": "hi"})
+    assert r.status_code == 422
+
+
+def test_rate_limit_is_429():
+    c = client(rate_limit_per_minute=1)
+    assert c.post("/api/chat", json={"session_id": SID, "message": "1"}).status_code == 200
+    r = c.post("/api/chat", json={"session_id": SID, "message": "2"})
+    assert r.status_code == 429
+
+
+def test_mock_mode_remembers_history_and_reset():
+    c = client()
+    c.post("/api/chat", json={"session_id": SID, "message": "one"})
+    r = c.post("/api/chat", json={"session_id": SID, "message": "two"})
+    assert "1 earlier exchange" in r.json()["reply"]
+    assert c.post("/api/reset", json={"session_id": SID}).json() == {"ok": True}
+    r = c.post("/api/chat", json={"session_id": SID, "message": "three"})
+    assert "0 earlier exchange" in r.json()["reply"]
+
+
+def test_health_page_and_widget():
+    c = client()
+    assert c.get("/health").json() == {"ok": True, "mode": "mock", "model": "mock"}
+    assert "chat-widget.js" in c.get("/").text
+    w = c.get("/chat-widget.js")
+    assert w.status_code == 200 and "javascript" in w.headers["content-type"]
+
+
+def test_cors_only_for_listed_origins():
+    c = client(allowed_origins=("https://app.example.com",))
+    ok = c.options(
+        "/api/chat",
+        headers={"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST"},
+    )
+    assert ok.headers.get("access-control-allow-origin") == "https://app.example.com"
+    bad = c.options(
+        "/api/chat",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in bad.headers
