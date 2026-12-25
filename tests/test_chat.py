@@ -139,3 +139,14 @@ def test_eval_checker():
     case = {"must_include_any": ["$8"], "must_not_include": ["secret"]}
     assert mod.check("Team is $8 per user.", case) == []
     assert len(mod.check("It is the secret price.", case)) == 2
+
+
+def test_invisible_only_message_is_rejected_but_joiners_are_kept():
+    with pytest.raises(ChatInputError):
+        clean_message("\u200b\u200b \ufeff", 500)
+    family = "\U0001F468\u200d\U0001F469\u200d\U0001F467"
+    assert clean_message(f"hi {family}", 500) == f"hi {family}"
+
+
+def test_runs_of_blank_lines_are_squashed():
+    assert clean_message("one\n\n\n\n\ntwo", 500) == "one\n\ntwo"

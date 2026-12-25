@@ -14,6 +14,10 @@ from .prompt import build_input
 log = logging.getLogger("chatbot.chat")
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# Invisible characters that make an empty box look non-empty. Only used for the emptiness
+# check: zero-width joiners are needed in emoji, and ZWNJ in Persian and Urdu text.
+_INVISIBLE = re.compile("[\u200b-\u200d\u2060\ufeff]")
+_BLANK_LINES = re.compile(r"\n{3,}")
 
 
 class ChatModel(Protocol):
@@ -38,8 +42,8 @@ class ChatResult:
 
 
 def clean_message(text: str, max_chars: int) -> str:
-    text = _CONTROL.sub("", text or "").strip()
-    if not text:
+    text = _BLANK_LINES.sub("\n\n", _CONTROL.sub("", text or "")).strip()
+    if not _INVISIBLE.sub("", text).strip():
         raise ChatInputError("Please type a message.")
     if len(text) > max_chars:
         raise ChatInputError(f"Please keep messages under {max_chars} characters.")
