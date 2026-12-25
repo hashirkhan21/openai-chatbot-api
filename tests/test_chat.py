@@ -148,5 +148,13 @@ def test_invisible_only_message_is_rejected_but_joiners_are_kept():
     assert clean_message(f"hi {family}", 500) == f"hi {family}"
 
 
+def test_direction_marks_and_fillers_alone_are_rejected():
+    for text in ("\u202e\u200b", "\u200e\u200f", "\u3164", "\u00ad \u2066"):
+        with pytest.raises(ChatInputError):
+            clean_message(text, 500)
+    hebrew = "\u202b\u05e9\u05dc\u05d5\u05dd"  # real text after a direction mark is kept as sent
+    assert clean_message(hebrew, 500) == hebrew
+
+
 def test_runs_of_blank_lines_are_squashed():
     assert clean_message("one\n\n\n\n\ntwo", 500) == "one\n\ntwo"

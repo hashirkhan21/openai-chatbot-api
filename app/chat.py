@@ -17,7 +17,10 @@ log = logging.getLogger("chatbot.chat")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Invisible characters that make an empty box look non-empty. Only used for the emptiness
 # check: zero-width joiners are needed in emoji, and ZWNJ in Persian and Urdu text.
-_INVISIBLE = re.compile("[\u200b-\u200d\u2060\ufeff]")
+_INVISIBLE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]"
+)  # zero-width, direction marks and Hangul fillers
 _BLANK_LINES = re.compile(r"\n{3,}")
 
 

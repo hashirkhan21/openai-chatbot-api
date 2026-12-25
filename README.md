@@ -11,7 +11,7 @@ A small Python service that adds a GPT chatbot to an existing website or web app
 - **Never a raw error:** timeouts and retries with backoff on 429, 5xx and dropped connections; if OpenAI still fails, the user gets a friendly fallback message and the failed question isn't saved.
 - **Live replies (optional):** `POST /api/chat/stream` sends the answer piece by piece, and the widget shows it as it's written with `data-stream="true"`.
 - **Abuse limits:** per-session and per-address message limits, and conversations survive a page reload.
-- **Tested:** 60 automated tests, including the real `openai` SDK against a local fake OpenAI server for retries, timeouts and every error type, plus an eval script with real-world questions to run after each prompt change.
+- **Tested:** 61 automated tests, including the real `openai` SDK against a local fake OpenAI server for retries, timeouts and every error type, plus an eval script with real-world questions to run after each prompt change.
 
 Built with the official `openai` Python SDK (Responses API), FastAPI and plain JavaScript.
 
@@ -137,7 +137,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-60 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. `tests/test_stream.py` covers the streaming endpoint: piece-by-piece replies, failure before and part-way through, and a model without streaming. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
+61 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. `tests/test_stream.py` covers the streaming endpoint: piece-by-piece replies, failure before and part-way through, and a model without streaming. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
 
 `python scripts/offline_walkthrough.py` prints a readable run of the whole app against the fake server; its output is in [samples/offline-walkthrough.md](samples/offline-walkthrough.md).
 
