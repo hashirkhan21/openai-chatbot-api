@@ -118,7 +118,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-44 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
+50 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
 
 `python scripts/offline_walkthrough.py` prints a readable run of the whole app against the fake server; its output is in [samples/offline-walkthrough.md](samples/offline-walkthrough.md).
 
