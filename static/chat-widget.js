@@ -4,6 +4,8 @@
  *   <script src="https://YOUR-API-HOST/chat-widget.js"
  *           data-api="https://YOUR-API-HOST" data-title="Help"></script>
  *
+ * Optional: data-greeting="..." and data-stream="true" (show replies as they are written).
+ *
  * No framework, no build step. Replies are inserted as text, never as HTML.
  */
 (function () {
@@ -12,6 +14,10 @@
   var API = ((script && script.getAttribute("data-api")) || "").replace(/\/$/, "");
   var TITLE = (script && script.getAttribute("data-title")) || "Chat with us";
   var GREETING = (script && script.getAttribute("data-greeting")) || "Hi! How can I help?";
+  // data-stream="true": show the reply while it is written (POST /api/chat/stream).
+  // Browsers without stream reading use the normal endpoint.
+  var STREAM = !!(script && script.getAttribute("data-stream") === "true" &&
+    window.ReadableStream && window.TextDecoder);
   var CLIENT_TIMEOUT_MS = 45000;
   var STORE_KEY = "chatbot_session_id";
 
@@ -155,17 +161,54 @@
       var ctrl = window.AbortController ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, CLIENT_TIMEOUT_MS) : null;
 
-      fetch(API + "/api/chat", {
+      function showError(r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          var detail = typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.";
+          add(detail, "cbw-note");
+        });
+      }
+
+      // Reads "data: {...}" events and grows one message as pieces arrive.
+      function readStream(r) {
+        if (!r.ok || !r.body) return showError(r);
+        var reader = r.body.getReader(), decoder = new TextDecoder(), buf = "", msg = null, shown = "";
+        function handle(chunk) {
+          var line = chunk.trim();
+          if (line.indexOf("data: ") !== 0) return;
+          var data;
+          try { data = JSON.parse(line.slice(6)); } catch (err) { return; }
+          if (data.delta) {
+            if (!msg) { typing.remove(); msg = add("", "cbw-bot"); }
+            shown += data.delta;
+            msg.textContent = shown;
+            log.scrollTop = log.scrollHeight;
+          }
+          if (data.done && data.fallback && msg) msg.className = "cbw-msg cbw-note";
+        }
+        function pump() {
+          return reader.read().then(function (res) {
+            if (res.done) { handle(buf); return; }
+            buf += decoder.decode(res.value, { stream: true });
+            var parts = buf.split("\n\n");
+            buf = parts.pop();
+            parts.forEach(handle);
+            return pump();
+          });
+        }
+        return pump();
+      }
+
+      fetch(API + (STREAM ? "/api/chat/stream" : "/api/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: sessionId(), message: text }),
         signal: ctrl ? ctrl.signal : undefined
       })
         .then(function (r) {
+          if (STREAM) return readStream(r);
+          if (!r.ok) return showError(r);
           return r.json().catch(function () { return {}; }).then(function (data) {
-            if (r.ok) return add(data.reply, data.fallback ? "cbw-note" : "cbw-bot");
-            var detail = typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.";
-            add(detail, "cbw-note");
+            add(data.reply, data.fallback ? "cbw-note" : "cbw-bot");
           });
         })
         .catch(function () {

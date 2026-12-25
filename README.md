@@ -64,6 +64,8 @@ Docker: `docker build -t chatbot . && docker run --env-file .env -p 8000:8000 ch
 
 If the API runs on a different domain from your site, list your site in `ALLOWED_ORIGINS`.
 
+Add `data-stream="true"` to the script tag to show each reply while it is written (it uses `/api/chat/stream`; browsers that can't read a stream use `/api/chat` as before).
+
 Or call the API from your own frontend or backend (Node, PHP, anything):
 
 ```bash
@@ -87,7 +89,7 @@ curl -N -X POST https://YOUR-API-HOST/api/chat/stream \
 # data: {"done": true, "fallback": false}
 ```
 
-If OpenAI fails before any text arrives, the one piece is your fallback message and `"fallback": true`. If it stops part-way, the text so far is kept, ends with " …" and is remembered like a normal reply. Bad input and rate limits get the same 400 and 429 as `/api/chat`, before the stream starts. The bundled widget still uses `/api/chat`.
+If OpenAI fails before any text arrives, the one piece is your fallback message and `"fallback": true`. If it stops part-way, the text so far is kept, ends with " …" and is remembered like a normal reply. Bad input and rate limits get the same 400 and 429 as `/api/chat`, before the stream starts. The bundled widget uses it when its script tag has `data-stream="true"`.
 
 ## Settings (`.env`)
 
