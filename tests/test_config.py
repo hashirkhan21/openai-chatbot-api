@@ -61,3 +61,25 @@ def test_dotenv_file(tmp_path, monkeypatch):
     env.write_text('# comment\nOPENAI_API_KEY="sk-from-file"\nMAX_HISTORY_TURNS=3\n')
     s = load_settings(env_file=env)
     assert s.openai_api_key == "sk-from-file" and s.max_history_turns == 3
+
+
+def test_dotenv_handles_export_comments_and_quotes(tmp_path, monkeypatch):
+    from app.config import _load_dotenv
+
+    for k in ("DOT_A", "DOT_B", "DOT_C", "DOT_D"):
+        monkeypatch.delenv(k, raising=False)
+    env = tmp_path / ".env"
+    env.write_text(
+        "\ufeffexport DOT_A=gpt-mini  # cheaper model\n"
+        "DOT_B=\"has # hash\"  # comment\n"
+        "DOT_C='single'\n"
+        "DOT_D=plain\n",
+        encoding="utf-8",
+    )
+    _load_dotenv(env)
+    import os
+
+    assert os.environ["DOT_A"] == "gpt-mini"
+    assert os.environ["DOT_B"] == "has # hash"
+    assert os.environ["DOT_C"] == "single"
+    assert os.environ["DOT_D"] == "plain"

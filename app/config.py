@@ -13,12 +13,18 @@ def _load_dotenv(path: Path) -> None:
     """Tiny .env loader so the demo needs no extra package. Real env vars win."""
     if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        key, value = key.strip(), value.strip().strip('"').strip("'")
+        key, value = key.strip(), value.strip()
+        if value[:1] in ('"', "'") and value[1:].find(value[0]) != -1:
+            value = value[1:1 + value[1:].find(value[0])]  # quoted: keep exactly what's inside
+        else:
+            value = value.split(" #", 1)[0].strip()  # unquoted: drop an inline "# comment"
         os.environ.setdefault(key, value)
 
 
