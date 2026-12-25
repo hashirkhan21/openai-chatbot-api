@@ -3,10 +3,31 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _origins(raw: str) -> tuple[str, ...]:
+    """ALLOWED_ORIGINS as browsers send them: scheme and host, no path or trailing slash.
+
+    "https://shop.example.com/" is fixed to "https://shop.example.com"; a browser's Origin
+    header never ends in "/", so the slash would quietly block the widget. An entry with no
+    scheme ("shop.example.com") is an error, since it can never match.
+    """
+    out = []
+    for item in raw.split(","):
+        origin = item.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin != "*" and not re.fullmatch(r"https?://[^/\s]+", origin):
+            raise ValueError(
+                f"ALLOWED_ORIGINS entry {item.strip()!r} should look like https://shop.example.com"
+            )
+        out.append(origin)
+    return tuple(out)
 
 
 def _load_dotenv(path: Path) -> None:
@@ -102,9 +123,7 @@ def load_settings(env_file: Path | None = ROOT / ".env") -> Settings:
             "OPENAI_API_KEY is not set. Put it in .env, or set CHATBOT_MODE=mock "
             "to try the chat page without a key."
         )
-    origins = tuple(
-        o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()
-    )
+    origins = _origins(os.environ.get("ALLOWED_ORIGINS", ""))
     prompt_dir = Path(os.environ.get("PROMPT_DIR", "").strip() or ROOT / "prompts")
     if not (prompt_dir / "system.md").is_file():
         raise ValueError(f"PROMPT_DIR has no system.md: {prompt_dir}")

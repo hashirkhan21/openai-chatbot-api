@@ -40,6 +40,17 @@ def test_values_are_read(monkeypatch):
     assert s.allowed_origins == ("https://a.com", "https://b.com")
 
 
+def test_allowed_origins_are_tidied_and_checked(monkeypatch):
+    monkeypatch.setenv("CHATBOT_MODE", "mock")
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://shop.example.com/, http://localhost:3000,,")
+    s = load_settings(env_file=None)
+    assert s.allowed_origins == ("https://shop.example.com", "http://localhost:3000")
+    for bad in ["shop.example.com", "https://shop.example.com/chat", "ftp://x.com"]:
+        monkeypatch.setenv("ALLOWED_ORIGINS", bad)
+        with pytest.raises(ValueError, match="ALLOWED_ORIGINS"):
+            load_settings(env_file=None)
+
+
 @pytest.mark.parametrize(
     "name,value",
     [
