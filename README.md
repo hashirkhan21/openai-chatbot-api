@@ -9,7 +9,9 @@ A small Python service that adds a GPT chatbot to an existing website or web app
 - **Prompt in plain files:** `prompts/system.md` (how the bot behaves) and `prompts/knowledge.md` (what it may answer from). Edit them, restart, done.
 - **Short chat memory:** the last few exchanges go with each question, so follow-ups like "and yearly?" work.
 - **Never a raw error:** timeouts and retries with backoff on 429, 5xx and dropped connections; if OpenAI still fails, the user gets a friendly fallback message and the failed question isn't saved.
-- **Tested:** 44 automated tests, including the real `openai` SDK against a local fake OpenAI server for retries, timeouts and every error type, plus an eval script with real-world questions to run after each prompt change.
+- **Live replies (optional):** `POST /api/chat/stream` sends the answer piece by piece, and the widget shows it as it's written with `data-stream="true"`.
+- **Abuse limits:** per-session and per-address message limits, and conversations survive a page reload.
+- **Tested:** 60 automated tests, including the real `openai` SDK against a local fake OpenAI server for retries, timeouts and every error type, plus an eval script with real-world questions to run after each prompt change.
 
 Built with the official `openai` Python SDK (Responses API), FastAPI and plain JavaScript.
 
