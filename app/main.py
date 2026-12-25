@@ -5,11 +5,12 @@ Run:  uvicorn app.main:create_app --factory --port 8000
 
 from __future__ import annotations
 
+import json
 import logging
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .chat import ChatInputError, ChatModel, ChatService, RateLimited
@@ -99,6 +100,29 @@ def create_app(settings: Settings | None = None, model: ChatModel | None = None)
                 status_code=429, detail="You're sending messages quickly. Please wait a moment."
             ) from exc
         return ChatResponse(reply=result.reply, fallback=result.fallback)
+
+    @app.post("/api/chat/stream")
+    def chat_stream(req: ChatRequest) -> StreamingResponse:
+        """Same as /api/chat, but the reply arrives as server-sent events while it is written:
+        data: {"delta": "..."} for each piece, then data: {"done": true, "fallback": false}."""
+        try:
+            text, items = service.prepare(req.session_id, req.message)
+        except ChatInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except RateLimited as exc:
+            raise HTTPException(
+                status_code=429, detail="You're sending messages quickly. Please wait a moment."
+            ) from exc
+
+        def events():
+            for event in service.stream(req.session_id, text, items):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.post("/api/history", response_model=HistoryResponse)
     def history(req: HistoryRequest) -> HistoryResponse:

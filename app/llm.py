@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import openai
@@ -27,6 +28,35 @@ class ModelReply:
     @property
     def ok(self) -> bool:
         return self.error is None
+
+
+class StreamFailed(Exception):
+    """A streamed reply stopped; str(exc) is the same short reason ModelReply.error uses."""
+
+
+def _reason(exc: openai.OpenAIError, model: str) -> str:
+    if isinstance(exc, openai.APITimeoutError):
+        return "timeout"
+    if isinstance(exc, openai.APIConnectionError):
+        return "connection"
+    if isinstance(exc, openai.RateLimitError):
+        return "rate_limited"
+    if isinstance(exc, openai.AuthenticationError):
+        log.error("OpenAI rejected the API key. Check OPENAI_API_KEY.")
+        return "auth"
+    if isinstance(exc, openai.PermissionDeniedError):
+        log.error("This API key can't use model %r. Check OPENAI_MODEL.", model)
+        return "permission"
+    if isinstance(exc, openai.NotFoundError):
+        log.error("Model %r was not found. Check OPENAI_MODEL.", model)
+        return "model_not_found"
+    if isinstance(exc, openai.BadRequestError):
+        log.warning("OpenAI refused the request: %s", exc)
+        return "bad_request"
+    if isinstance(exc, openai.APIStatusError):
+        return f"http_{exc.status_code}"
+    log.exception("Unexpected OpenAI SDK error")
+    return "sdk_error"
 
 
 class OpenAIChat:
@@ -96,6 +126,33 @@ class OpenAIChat:
             return ModelReply(None, "empty", getattr(response, "id", None), seconds)
         return ModelReply(text, None, getattr(response, "id", None), seconds)
 
+    def stream(self, instructions: str, input_items: list[dict]) -> Iterator[str]:
+        """Yield the reply text piece by piece as OpenAI writes it.
+
+        Raises StreamFailed with a short reason if the call fails or ends with no text. The SDK
+        still retries a failed connection attempt before any text arrives (max_retries).
+        """
+        try:
+            events = self.client.responses.create(
+                model=self.model,
+                instructions=instructions,
+                input=input_items,
+                max_output_tokens=self.max_output_tokens,
+                store=False,
+                stream=True,
+            )
+            for event in events:
+                kind = getattr(event, "type", "")
+                if kind == "response.output_text.delta" and getattr(event, "delta", ""):
+                    yield event.delta
+                elif kind == "response.incomplete":
+                    log.info("Streamed reply cut at max_output_tokens (%s)", self.max_output_tokens)
+                    yield " …"
+                elif kind in ("response.failed", "error"):
+                    raise StreamFailed("model_error")
+        except openai.OpenAIError as exc:
+            raise StreamFailed(_reason(exc, self.model)) from exc
+
     @staticmethod
     def _fail(reason: str, start: float) -> ModelReply:
         seconds = time.perf_counter() - start
@@ -117,3 +174,9 @@ class MockChat:
             "Set OPENAI_API_KEY and CHATBOT_MODE=openai for real answers."
         )
         return ModelReply(text, None, "mock", 0.0)
+
+    def stream(self, instructions: str, input_items: list[dict]) -> Iterator[str]:
+        """The mock reply, a word at a time, so streaming can be tried without a key."""
+        words = self.reply(instructions, input_items).text.split(" ")
+        for i, word in enumerate(words):
+            yield word if i == 0 else " " + word

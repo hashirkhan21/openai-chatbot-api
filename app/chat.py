@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
 from .history import HistoryStore
-from .llm import ModelReply
+from .llm import ModelReply, StreamFailed
 from .prompt import build_input
 
 log = logging.getLogger("chatbot.chat")
@@ -65,12 +66,20 @@ class ChatService:
         self.max_message_chars = max_message_chars
         self.fallback_message = fallback_message
 
-    def send(self, session_id: str, message: str) -> ChatResult:
+    def prepare(self, session_id: str, message: str) -> tuple[str, list[dict]]:
+        """Check the message and the rate limit; return the clean text and the model input.
+
+        Raises ChatInputError or RateLimited, before anything is sent to the model.
+        """
         text = clean_message(message, self.max_message_chars)
         if not self.history.allow(session_id):
             raise RateLimited()
-        past = self.history.get(session_id)
-        result = self.model.reply(self.instructions, build_input(past, text))
+        return text, build_input(self.history.get(session_id), text)
+
+    def send(self, session_id: str, message: str) -> ChatResult:
+        text, items = self.prepare(session_id, message)
+        past = items[:-1]
+        result = self.model.reply(self.instructions, items)
         if not result.ok:
             # The failed question is not saved, so a retry starts clean.
             return ChatResult(self.fallback_message, True, result.error)
@@ -78,11 +87,46 @@ class ChatService:
         log.info(
             "session=%s turns=%d model=%s %.2fs",
             session_id[:8],
-            len(past) + 1,
+            len(past) // 2 + 1,
             self.model.model,
             result.seconds,
         )
         return ChatResult(result.text, False)
+
+    def stream(self, session_id: str, text: str, items: list[dict]) -> Iterator[dict]:
+        """Stream a reply as events: {"delta": "..."} pieces, then {"done": True, "fallback": bool}.
+
+        Call prepare() first. If the model fails before any text, the fallback message is sent
+        instead and nothing is saved. If it fails part-way, the text so far is kept and saved.
+        """
+        model_stream = getattr(self.model, "stream", None)
+        parts: list[str] = []
+        error = None
+        try:
+            if model_stream is None:  # a model without streaming: one piece with the whole reply
+                result = self.model.reply(self.instructions, items)
+                if not result.ok:
+                    raise StreamFailed(result.error)
+                pieces = [result.text]
+            else:
+                pieces = model_stream(self.instructions, items)
+            for piece in pieces:
+                parts.append(piece)
+                yield {"delta": piece}
+        except StreamFailed as exc:
+            error = str(exc) or "stream_failed"
+        reply = "".join(parts).strip()
+        if not reply:
+            log.warning("session=%s streamed reply failed: %s", session_id[:8], error or "empty")
+            yield {"delta": self.fallback_message}
+            yield {"done": True, "fallback": True}
+            return
+        if error:
+            log.warning("session=%s stream stopped part-way: %s", session_id[:8], error)
+            reply += " …"
+            yield {"delta": " …"}
+        self.history.add_exchange(session_id, text, reply)
+        yield {"done": True, "fallback": False}
 
     def reset(self, session_id: str) -> None:
         self.history.clear(session_id)

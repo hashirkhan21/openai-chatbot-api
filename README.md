@@ -32,7 +32,7 @@ Your web page ──(chat-widget.js)──► POST /api/chat ──► ChatServi
 | `app/chat.py` | Validates the message, applies the rate limit, adds history, saves only successful exchanges. |
 | `app/history.py` | Per-session memory with a turn limit and idle expiry. Swap for Redis if you run several servers. |
 | `app/prompt.py` | Builds the instructions from the two prompt files. |
-| `app/main.py` | FastAPI routes: `/api/chat`, `/api/history`, `/api/reset`, `/health`, the demo page and the widget. |
+| `app/main.py` | FastAPI routes: `/api/chat`, `/api/chat/stream`, `/api/history`, `/api/reset`, `/health`, the demo page and the widget. |
 | `static/chat-widget.js` | The embeddable chat UI. Replies are inserted as text, never HTML. |
 | `scripts/check_setup.py` | One small live call to confirm the key, model and prompt. |
 | `scripts/run_evals.py` + `evals/cases.json` | Runs real questions through the running bot and checks the answers. |
@@ -74,6 +74,20 @@ curl -X POST https://YOUR-API-HOST/api/chat \
 ```
 
 `session_id` is any 8 to 64 letters, digits, `-` or `_` per visitor (the widget makes one and keeps it in the browser). `fallback: true` means OpenAI didn't answer and the reply is your fallback message. `POST /api/reset` with the same `session_id` starts a fresh chat. `POST /api/history` with the `session_id` returns the exchanges the server still remembers; the widget uses it to show the conversation again after a page reload.
+
+To show the reply while it is being written, call `POST /api/chat/stream` with the same body. It answers with server-sent events:
+
+```bash
+curl -N -X POST https://YOUR-API-HOST/api/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "a1b2c3d4e5f6", "message": "How much is the Team plan?"}'
+# data: {"delta": "The Team plan"}
+# data: {"delta": " is $8 per user"}
+# ...
+# data: {"done": true, "fallback": false}
+```
+
+If OpenAI fails before any text arrives, the one piece is your fallback message and `"fallback": true`. If it stops part-way, the text so far is kept, ends with " …" and is remembered like a normal reply. Bad input and rate limits get the same 400 and 429 as `/api/chat`, before the stream starts. The bundled widget still uses `/api/chat`.
 
 ## Settings (`.env`)
 
@@ -118,12 +132,11 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-50 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
+57 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. `tests/test_stream.py` covers the streaming endpoint: piece-by-piece replies, failure before and part-way through, and a model without streaming. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
 
 `python scripts/offline_walkthrough.py` prints a readable run of the whole app against the fake server; its output is in [samples/offline-walkthrough.md](samples/offline-walkthrough.md).
 
 ## Not included yet
 
-- Streaming replies word by word (easy to add with `stream=True` and server-sent events).
 - Shared memory across several server processes (swap `HistoryStore` for Redis).
 - Login-aware answers about a user's own account.
