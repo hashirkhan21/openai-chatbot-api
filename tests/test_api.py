@@ -88,3 +88,32 @@ def test_cors_only_for_listed_origins():
         headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
     )
     assert "access-control-allow-origin" not in bad.headers
+
+
+def test_history_returns_remembered_exchanges_in_order():
+    c = client(FlakyModel())
+    c.post("/api/chat", json={"session_id": SID, "message": "Hello"})
+    c.post("/api/chat", json={"session_id": SID, "message": "Prices?"})
+    r = c.post("/api/history", json={"session_id": SID})
+    assert r.status_code == 200
+    assert r.json()["messages"] == [
+        {"role": "user", "text": "Hello"},
+        {"role": "assistant", "text": "echo: Hello"},
+        {"role": "user", "text": "Prices?"},
+        {"role": "assistant", "text": "echo: Prices?"},
+    ]
+
+
+def test_history_of_unknown_session_is_empty_and_not_created():
+    c = client()
+    r = c.post("/api/history", json={"session_id": "unknown-session-1"})
+    assert r.json() == {"messages": []}
+    assert len(c.app.state.service.history) == 0
+
+
+def test_history_is_empty_after_reset_and_rejects_bad_ids():
+    c = client(FlakyModel())
+    c.post("/api/chat", json={"session_id": SID, "message": "Hello"})
+    c.post("/api/reset", json={"session_id": SID})
+    assert c.post("/api/history", json={"session_id": SID}).json() == {"messages": []}
+    assert c.post("/api/history", json={"session_id": "bad id!"}).status_code == 422

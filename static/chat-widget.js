@@ -98,6 +98,24 @@
     }
     add(GREETING, "cbw-bot");
 
+    // Show the conversation the server still remembers, e.g. after a page reload.
+    var savedId = null;
+    try { savedId = localStorage.getItem(STORE_KEY); } catch (e) {}
+    if (savedId && /^[A-Za-z0-9_-]{8,64}$/.test(savedId)) {
+      fetch(API + "/api/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: savedId })
+      })
+        .then(function (r) { return r.ok ? r.json() : { messages: [] }; })
+        .then(function (data) {
+          (data.messages || []).forEach(function (m) {
+            add(m.text, m.role === "user" ? "cbw-user" : "cbw-bot");
+          });
+        })
+        .catch(function () {});
+    }
+
     btn.addEventListener("click", function () {
       var open = panel.classList.toggle("open");
       btn.setAttribute("aria-expanded", String(open));

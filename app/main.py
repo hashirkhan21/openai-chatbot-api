@@ -34,6 +34,19 @@ class ChatResponse(BaseModel):
     fallback: bool
 
 
+class HistoryRequest(BaseModel):
+    session_id: str = Field(pattern=SESSION_PATTERN)
+
+
+class HistoryMessage(BaseModel):
+    role: str  # "user" or "assistant"
+    text: str
+
+
+class HistoryResponse(BaseModel):
+    messages: list[HistoryMessage]
+
+
 class ResetRequest(BaseModel):
     session_id: str = Field(pattern=SESSION_PATTERN)
 
@@ -86,6 +99,18 @@ def create_app(settings: Settings | None = None, model: ChatModel | None = None)
                 status_code=429, detail="You're sending messages quickly. Please wait a moment."
             ) from exc
         return ChatResponse(reply=result.reply, fallback=result.fallback)
+
+    @app.post("/api/history", response_model=HistoryResponse)
+    def history(req: HistoryRequest) -> HistoryResponse:
+        """The remembered exchanges, so the widget can show them again after a page reload.
+
+        POST so the session id stays out of URLs and access logs.
+        """
+        messages = []
+        for user_text, assistant_text in service.history.peek(req.session_id):
+            messages.append(HistoryMessage(role="user", text=user_text))
+            messages.append(HistoryMessage(role="assistant", text=assistant_text))
+        return HistoryResponse(messages=messages)
 
     @app.post("/api/reset")
     def reset(req: ResetRequest) -> dict:

@@ -62,6 +62,13 @@ class HistoryStore:
             while len(turns) > self.max_turns:
                 turns.popleft()
 
+    def peek(self, session_id: str) -> list[tuple[str, str]]:
+        """Saved turns for a session, without creating it or extending its life."""
+        with self._lock:
+            self._expire(self._clock())
+            s = self._sessions.get(session_id)
+            return list(s.turns) if s else []
+
     def clear(self, session_id: str) -> None:
         with self._lock:
             self._sessions.pop(session_id, None)

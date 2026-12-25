@@ -32,7 +32,7 @@ Your web page ──(chat-widget.js)──► POST /api/chat ──► ChatServi
 | `app/chat.py` | Validates the message, applies the rate limit, adds history, saves only successful exchanges. |
 | `app/history.py` | Per-session memory with a turn limit and idle expiry. Swap for Redis if you run several servers. |
 | `app/prompt.py` | Builds the instructions from the two prompt files. |
-| `app/main.py` | FastAPI routes: `/api/chat`, `/api/reset`, `/health`, the demo page and the widget. |
+| `app/main.py` | FastAPI routes: `/api/chat`, `/api/history`, `/api/reset`, `/health`, the demo page and the widget. |
 | `static/chat-widget.js` | The embeddable chat UI. Replies are inserted as text, never HTML. |
 | `scripts/check_setup.py` | One small live call to confirm the key, model and prompt. |
 | `scripts/run_evals.py` + `evals/cases.json` | Runs real questions through the running bot and checks the answers. |
@@ -73,7 +73,7 @@ curl -X POST https://YOUR-API-HOST/api/chat \
 # {"reply": "The Team plan is $8 per user per month…", "fallback": false}
 ```
 
-`session_id` is any 8 to 64 letters, digits, `-` or `_` per visitor (the widget makes one and keeps it in the browser). `fallback: true` means OpenAI didn't answer and the reply is your fallback message. `POST /api/reset` with the same `session_id` starts a fresh chat.
+`session_id` is any 8 to 64 letters, digits, `-` or `_` per visitor (the widget makes one and keeps it in the browser). `fallback: true` means OpenAI didn't answer and the reply is your fallback message. `POST /api/reset` with the same `session_id` starts a fresh chat. `POST /api/history` with the `session_id` returns the exchanges the server still remembers; the widget uses it to show the conversation again after a page reload.
 
 ## Settings (`.env`)
 
