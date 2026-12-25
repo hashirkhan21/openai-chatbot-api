@@ -117,3 +117,21 @@ def test_history_is_empty_after_reset_and_rejects_bad_ids():
     c.post("/api/reset", json={"session_id": SID})
     assert c.post("/api/history", json={"session_id": SID}).json() == {"messages": []}
     assert c.post("/api/history", json={"session_id": "bad id!"}).status_code == 422
+
+
+def test_one_address_is_limited_across_sessions():
+    c = client(ip_rate_limit_per_minute=3)
+    codes = [
+        c.post("/api/chat", json={"session_id": f"session-{i:04d}", "message": "hi"}).status_code
+        for i in range(4)
+    ]
+    assert codes == [200, 200, 200, 429]
+    r = c.post("/api/chat/stream", json={"session_id": "session-9999", "message": "hi"})
+    assert r.status_code == 429
+
+
+def test_address_limit_can_be_switched_off():
+    c = client(ip_rate_limit_per_minute=0)
+    for i in range(5):
+        r = c.post("/api/chat", json={"session_id": f"session-{i:04d}", "message": "hi"})
+        assert r.status_code == 200

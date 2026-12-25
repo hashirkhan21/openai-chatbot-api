@@ -103,6 +103,7 @@ If OpenAI fails before any text arrives, the one piece is your fallback message 
 | `MAX_OUTPUT_TOKENS` | `500` | Caps reply length and cost. |
 | `SESSION_TTL_MINUTES` | `60` | Idle chats are forgotten after this. |
 | `RATE_LIMIT_PER_MINUTE` | `20` | Messages per session per minute. |
+| `RATE_LIMIT_PER_IP_PER_MINUTE` | `60` | Messages per client address per minute across all its sessions, so a script can't dodge the limit with new session ids. `0` turns it off. Behind a reverse proxy, set `FORWARDED_ALLOW_IPS` to the proxy's IP so uvicorn sees the visitor's address. |
 | `ALLOWED_ORIGINS` | empty | Sites allowed to call the API from the browser. |
 | `CHATBOT_MODE` | `openai` | `mock` for canned replies with no key. |
 
@@ -132,7 +133,7 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-57 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. `tests/test_stream.py` covers the streaming endpoint: piece-by-piece replies, failure before and part-way through, and a model without streaming. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
+59 tests. `tests/test_llm.py` points the real `openai` SDK at `tests/fake_openai.py`, a local HTTP server that plays OpenAI, to check: the exact request sent, retry then success after 500/503, giving up after repeated 429s, timeouts with and without a successful retry, no retries on 400/401/403/404, unreachable server, empty and cut-off replies. `tests/test_stream.py` covers the streaming endpoint: piece-by-piece replies, failure before and part-way through, and a model without streaming. The other tests cover history, trimming, expiry, rate limits, input checks, settings and every HTTP route.
 
 `python scripts/offline_walkthrough.py` prints a readable run of the whole app against the fake server; its output is in [samples/offline-walkthrough.md](samples/offline-walkthrough.md).
 

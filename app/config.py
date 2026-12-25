@@ -73,6 +73,9 @@ class Settings:
     session_ttl_minutes: int = 60
     # Messages one session may send per minute.
     rate_limit_per_minute: int = 20
+    # Messages one client address may send per minute, across all its sessions (0 = off).
+    # Session ids are made by the browser, so without this a script could use a new one each time.
+    ip_rate_limit_per_minute: int = 60
     prompt_dir: Path = ROOT / "prompts"
     allowed_origins: tuple[str, ...] = field(default_factory=tuple)
     # "mock" runs the whole app with canned replies and no API key.
@@ -117,6 +120,9 @@ def load_settings(env_file: Path | None = ROOT / ".env") -> Settings:
         max_output_tokens=_int("MAX_OUTPUT_TOKENS", defaults.max_output_tokens, 50, 8000),
         session_ttl_minutes=_int("SESSION_TTL_MINUTES", defaults.session_ttl_minutes, 1, 1440),
         rate_limit_per_minute=_int("RATE_LIMIT_PER_MINUTE", defaults.rate_limit_per_minute, 1, 600),
+        ip_rate_limit_per_minute=_int(
+            "RATE_LIMIT_PER_IP_PER_MINUTE", defaults.ip_rate_limit_per_minute, 0, 10000
+        ),
         prompt_dir=prompt_dir,
         allowed_origins=origins,
         mode=mode,
